@@ -2,11 +2,11 @@
 # Sets up the talking AI assistant on Debian 13 with GNOME.
 # Safe to run again: it skips whatever is already done.
 set -uo pipefail
-DATA="$HOME/.local/share/buddy"; HERE="$(cd "$(dirname "$0")" && pwd)"; LOG="$HOME/buddy-setup.log"; FAILED=()
+DATA="$HOME/.local/share/buddy"; HERE="$(cd "$(dirname "$0")" && pwd)"; LOG="$HOME/boole-setup.log"; FAILED=()
 BASE=https://raw.githubusercontent.com/TeslaLiveOn/brass-walnut-cafe/main/dell
 MODEL=qwen3.5:2b-q4_K_M
 say() { printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
-step() { local n=$1; shift; say "$n"; if "$@" >>"$LOG" 2>&1; then echo "   done"; else echo "   PROBLEM (details in buddy-setup.log)"; FAILED+=("$n"); fi; }
+step() { local n=$1; shift; say "$n"; if "$@" >>"$LOG" 2>&1; then echo "   done"; else echo "   PROBLEM (details in boole-setup.log)"; FAILED+=("$n"); fi; }
 [ "$(id -u)" -ne 0 ] || { echo "Run this without sudo."; exit 1; }
 if grep -q 'boot=live' /proc/cmdline; then echo "You are running from the USB stick. Install Debian on the Dell first, then run this."; exit 1; fi
 curl -fsI --max-time 20 https://github.com >/dev/null 2>&1 || wget -q --spider --timeout=20 https://github.com || { echo "The Dell is not on the internet yet. Connect to Wi-Fi first."; exit 1; }
@@ -27,7 +27,7 @@ app() {
         if [ -f "$HERE/files/$f" ]; then cp "$HERE/files/$f" "$DATA/$f"; else curl -fsSL "$BASE/files/$f" -o "$DATA/$f"; fi || return 1
     done
     mkdir -p "$HOME/.local/share/applications" "$HOME/.local/bin"
-    printf '[Desktop Entry]\nType=Application\nName=Buddy\nComment=Talk to your computer\nExec=/usr/bin/python3 %s/buddy.py\nIcon=audio-input-microphone\nCategories=Utility;\nStartupNotify=true\n' "$DATA" > "$HOME/.local/share/applications/cafe.brasswalnut.Buddy.desktop"
+    printf '[Desktop Entry]\nType=Application\nName=Boole\nComment=Talk to your computer\nExec=/usr/bin/python3 %s/buddy.py\nIcon=audio-input-microphone\nCategories=Utility;\nStartupNotify=true\n' "$DATA" > "$HOME/.local/share/applications/cafe.brasswalnut.Buddy.desktop"
     command -v gsettings >/dev/null && gsettings set org.gnome.shell favorite-apps "['cafe.brasswalnut.Buddy.desktop', 'firefox-esr.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'com.vscodium.codium.desktop']" || true
 }
 ears() {
@@ -48,21 +48,21 @@ engine() {
 }
 coding() {
     "$DATA/venv/bin/pip" install -q aider-install && "$DATA/venv/bin/aider-install" || return 1
-    cat > "$HOME/.local/bin/code-buddy" <<'X'
+    cat > "$HOME/.local/bin/code-boole" <<'X'
 #!/bin/bash
-# AI coding in the terminal. Use:  code-buddy myproject
+# AI coding in the terminal. Use:  code-boole myproject
 export OLLAMA_API_BASE=http://127.0.0.1:11434 PATH="$HOME/.local/bin:$PATH"
 M=$(python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.local/share/buddy/settings.json')))['model'])" 2>/dev/null || echo qwen3.5:2b-q4_K_M)
 mkdir -p "$HOME/projects/${1:-playground}" && cd "$HOME/projects/${1:-playground}" || exit 1
 [ -d .git ] || git init -q
 exec aider --model "ollama_chat/$M" --map-tokens 0 --no-show-model-warnings --no-gitignore --analytics-disable
 X
-    chmod +x "$HOME/.local/bin/code-buddy"
+    chmod +x "$HOME/.local/bin/code-boole"
     grep -q 'HOME/.local/bin' "$HOME/.bashrc" 2>/dev/null || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
 }
 editor() { sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && sudo flatpak install -y flathub com.vscodium.codium; }
 bigger() {
-    cat > "$HOME/.local/bin/buddy-brains" <<'X'
+    cat > "$HOME/.local/bin/boole-brains" <<'X'
 #!/usr/bin/python3
 """Tries the bigger AI, times both, and keeps the bigger one only if it is quick enough."""
 import json, subprocess, sys, urllib.request
@@ -75,7 +75,7 @@ print("Downloading the bigger AI (3.3 GB)..."); subprocess.run(["ollama", "pull"
 s, b = speed(SMALL), speed(BIG); keep = BIG if b >= 3.5 else SMALL
 print(f"Small: {s:.1f} word-pieces a second.  Bigger: {b:.1f}."); brain.save_settings(model=keep); print("Keeping the", "bigger, smarter one." if keep == BIG else "small one. The bigger one is too slow here.")
 X
-    chmod +x "$HOME/.local/bin/buddy-brains"
+    chmod +x "$HOME/.local/bin/boole-brains"
 }
 step "1 of 9: Basic parts" packages
 step "2 of 9: Making memory go further" memory
@@ -87,5 +87,5 @@ say "7 of 9: The AI's brain (1.9 GB)"; ollama pull "$MODEL" || FAILED+=("The AI'
 step "8 of 9: AI coding in the terminal" coding; bigger
 step "9 of 9: The code editor" editor
 echo; echo "Memory: $(awk '/MemTotal/{printf "%.1f GB",$2/1048576}' /proc/meminfo)   Wi-Fi: $(lspci 2>/dev/null | grep -i network | cut -d: -f3- | head -1)"
-if [ ${#FAILED[@]} -eq 0 ]; then say "ALL DONE. Open Buddy from the bar of icons and tap the big button."
-else say "Mostly done. These need another try:"; printf '   - %s\n' "${FAILED[@]}"; echo "Run the same line again. If it still fails, show Claude the file buddy-setup.log"; exit 1; fi
+if [ ${#FAILED[@]} -eq 0 ]; then say "ALL DONE. Open Boole from the bar of icons and tap the big button."
+else say "Mostly done. These need another try:"; printf '   - %s\n' "${FAILED[@]}"; echo "Run the same line again. If it still fails, show Claude the file boole-setup.log"; exit 1; fi

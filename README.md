@@ -16,6 +16,6 @@ After Debian 13 (GNOME) is installed on the Dell and it is on Wi-Fi, open Termin
 wget -O dell-setup.sh https://raw.githubusercontent.com/TeslaLiveOn/brass-walnut-cafe/main/dell/dell-setup.sh && bash dell-setup.sh
 ```
 
-- **Buddy**: the talking assistant, in the bar of icons
-- `code-buddy myproject`: AI coding in the terminal
-- `buddy-brains`: tries a bigger AI (3.3 GB more) and keeps it only if it is quick enough
+- **Boole**: the talking assistant, in the bar of icons
+- `code-boole myproject`: AI coding in the terminal
+- `boole-brains`: tries a bigger AI (3.3 GB more) and keeps it only if it is quick enough

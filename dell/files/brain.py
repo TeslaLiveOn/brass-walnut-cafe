@@ -6,7 +6,7 @@ from pathlib import Path
 DATA = Path(os.environ.get("BUDDY_HOME", Path.home() / ".local/share/buddy"))
 CONF, NOTES = DATA / "settings.json", DATA / "notes.md"
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
-DEFAULTS = {"name": "Buddy", "model": "qwen3.5:2b-q4_K_M", "speak": True}
+DEFAULTS = {"name": "Boole", "model": "qwen3.5:2b-q4_K_M", "speak": True}
 SITES = {"youtube": "https://www.youtube.com", "github": "https://github.com", "claude": "https://claude.ai",
          "google": "https://www.google.com", "gmail": "https://mail.google.com", "facebook": "https://www.facebook.com",
          "reddit": "https://www.reddit.com", "amazon": "https://www.amazon.com", "netflix": "https://www.netflix.com"}
@@ -81,7 +81,11 @@ def volume(arg):
 def quick(text):
     """Common requests, answered at once without the AI. Returns None when the AI should handle it."""
     t = re.sub(r"[.!?,]+$", "", text.strip()); low = t.lower()
-    low = re.sub(rf"^(hey |ok |okay )?{re.escape(settings()['name'].lower())}[, ]+", "", low)
+    me = settings()["name"].lower()
+    heard = "boole|bool|boule|bull|buhl|boo" if me == "boole" else re.escape(me)   # what the microphone may hear
+    low = re.sub(rf"^(hey |ok |okay )?({heard})[, ]+", "", low)
+    m = re.fullmatch(r"(?:change your name to|call yourself|your (?:new )?name is(?: now)?) (.{1,20})", low)
+    if m: save_settings(name=m[1].title()); return f"Okay, I'm {m[1].title()} now."
     low = re.sub(r"^(please |can you |could you |would you |will you )+", "", low).removesuffix(" please").strip()
     has = lambda *w: all(x in low for x in w)
     if re.fullmatch(r"(get|go|take me|hop|jump|get me) (on|to|onto|on to)? ?(the )?(internet|web|online)|(go|get) online", low):
