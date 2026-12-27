@@ -14,7 +14,7 @@ if [ -z "${BOOLE_AWAKE:-}" ] && command -v gnome-session-inhibit >/dev/null && [
     export BOOLE_AWAKE=1; exec gnome-session-inhibit --inhibit suspend --reason "Setting up Boole" bash "$0" "$@"
 fi
 curl -fsI --max-time 20 https://github.com >/dev/null 2>&1 || wget -q --spider --timeout=20 https://github.com || { echo "The Dell is not on the internet yet. Connect to Wi-Fi first."; exit 1; }
-echo "This downloads about 6 GB in total and can take a while. You can stop and run it again."
+[ "${1:-}" = brain ] || echo "This downloads about 6 GB in total and can take a while. You can stop and run it again."
 echo "It will ask for the password you made for this computer. Nothing shows while you type it."
 if ! sudo -v; then
     echo; echo "This account isn't allowed to install software yet. Do this once:"
@@ -43,16 +43,18 @@ mouth() {
     [ -x "$DATA/venv/bin/python" ] || python3 -m venv "$DATA/venv" || return 1
     "$DATA/venv/bin/pip" install -q piper-tts && mkdir -p "$DATA/voices" && "$DATA/venv/bin/python" -m piper.download_voices en_US-lessac-medium --data-dir "$DATA/voices"
 }
-# Gets a big file over shaky Wi-Fi: every time it drops, it carries on from where it was.
-fetch() { # address, file
-    local try code tty=/dev/null; { : >/dev/tty; } 2>/dev/null && tty=/dev/tty
-    for try in $(seq "${TRIES:-60}"); do
-        zstd -tq "$2" 2>/dev/null && return 0
-        echo "download try $try, have $(stat -c %s "$2" 2>/dev/null || echo 0) bytes"
-        code=$(curl -fL -C - -w '%{http_code}' --connect-timeout 30 --speed-limit 1000 --speed-time 60 --progress-bar -o "$2" "$1" 2>"$tty")
-        zstd -tq "$2" 2>/dev/null && return 0
-        [ "$code" = 416 ] && rm -f "$2"   # all there but damaged, so get a fresh one
-        sleep "${PAUSE:-10}"
+# Gets a big file over shaky Wi-Fi. The whole file is saved and checked before anything is unpacked.
+# If it drops, it carries on from where it was, and it takes turns between the two official places.
+fetch() { # file, address, second address
+    local file=$1 try code url tty=/dev/null; { : >/dev/tty; } 2>/dev/null && tty=/dev/tty
+    for try in $(seq "${TRIES:-200}"); do
+        zstd -tq "$file" 2>/dev/null && return 0
+        url=$2; [ $((try % 2)) -eq 0 ] && url=$3
+        echo "   Downloading, try $try. Have $(( $(stat -c %s "$file" 2>/dev/null || echo 0) / 1000000 )) MB so far."
+        code=$(curl -fL --http1.1 -C - -w '%{http_code}' --connect-timeout 30 --speed-limit 1000 --speed-time 45 --progress-bar -o "$file" "$url" 2>"$tty")
+        zstd -tq "$file" 2>/dev/null && return 0
+        [ "$code" = 416 ] && rm -f "$file"   # all there but damaged, so get a fresh one
+        sleep "${PAUSE:-5}"
     done
     return 1
 }
@@ -60,11 +62,12 @@ engine() {
     local base=https://github.com/ollama/ollama/releases tag file sum
     # If an earlier try was cut off, the program can be there without its background service, so check for both.
     if ! command -v ollama >/dev/null || ! systemctl cat ollama.service 2>/dev/null | grep -q '^ExecStart='; then
+        [ "$(df --output=avail -k "$DATA" | tail -1)" -gt 8000000 ] || { echo "Not enough free disk space. It needs 8 GB."; return 1; }
         # Remember the version, so a later run carries on with the same file.
         [ -s "$DATA/engine-version" ] || curl -fsSIL --retry 5 -o /dev/null -w '%{url_effective}' "$base/latest" | sed -n 's#.*/tag/##p' > "$DATA/engine-version"
         tag=$(cat "$DATA/engine-version"); file="$DATA/engine-$tag.tar.zst"
         [ -n "$tag" ] || { echo "Could not find the AI engine's version."; return 1; }
-        fetch "https://ollama.com/download/ollama-linux-amd64.tar.zst?version=${tag#v}" "$file" || { echo "The AI engine download did not finish. Run the same line again and it carries on."; return 1; }
+        fetch "$file" "https://ollama.com/download/ollama-linux-amd64.tar.zst?version=${tag#v}" "$base/download/$tag/ollama-linux-amd64.tar.zst" || { echo "The AI engine download did not finish. Run the same line again and it carries on."; return 1; }
         sum=$(curl -fsSL --retry 5 "$base/download/$tag/sha256sum.txt" | awk '$2 ~ /ollama-linux-amd64\.tar\.zst$/ {print $1}')
         if [ -z "$sum" ]; then echo "No published checksum found; the file passed its own built-in check."
         elif ! echo "$sum  $file" | sha256sum -c -; then rm -f "$file" "$DATA/engine-version"; echo "The download was damaged. Run the same line again."; return 1; fi
@@ -121,6 +124,16 @@ print(f"Small: {s:.1f} word-pieces a second.  Bigger: {b:.1f}."); brain.save_set
 X
     chmod +x "$HOME/.local/bin/boole-brains"
 }
+# "bash dell-setup.sh brain" does only the AI engine and brain, and shows everything as it goes.
+if [ "${1:-}" = brain ]; then
+    say "1 of 2: The AI engine"
+    if ! engine 2>&1 | tee -a "$LOG"; then say "The engine didn't go in. Send Claude a picture of this."; exit 1; fi
+    say "2 of 2: The AI's brain (1.9 GB)"
+    if ! brain; then say "The brain didn't finish. Run the same line again and it carries on."; exit 1; fi
+    say "Testing the brain. The first answer is slow."
+    if ollama run "$MODEL" --think=false "Say hello to William in one short sentence."; then say "ALL DONE. Open Boole from the bar of icons and tap the big button."; exit 0; fi
+    say "It's all installed, but the test didn't answer. Send Claude a picture of this."; exit 1
+fi
 step "1 of 9: Basic parts" packages
 step "2 of 9: Making memory go further" memory
 step "3 of 9: Your assistant" app
