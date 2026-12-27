@@ -81,7 +81,9 @@ engine() {
     sudo mkdir -p /etc/systemd/system/ollama.service.d
     printf '[Service]\nEnvironment="OLLAMA_MAX_LOADED_MODELS=1"\nEnvironment="OLLAMA_NUM_PARALLEL=1"\nEnvironment="OLLAMA_FLASH_ATTENTION=1"\nEnvironment="OLLAMA_KV_CACHE_TYPE=q8_0"\n' | sudo tee /etc/systemd/system/ollama.service.d/dell.conf
     sudo systemctl daemon-reload && sudo systemctl enable ollama && sudo systemctl restart ollama
-    for _ in $(seq 30); do curl -fs http://127.0.0.1:11434/api/version && return 0; sleep 1; done
+    echo "   Starting the Ollama server. This can take a couple of minutes."
+    for _ in $(seq 180); do curl -fs http://127.0.0.1:11434/api/version && { echo "   The Ollama server is answering."; return 0; }; sleep 1; done
+    echo "   The Ollama server did not answer. Here is why:"
     sudo journalctl -u ollama -n 6 --no-pager -o cat; return 1
 }
 # This one also carries on where it left off.
