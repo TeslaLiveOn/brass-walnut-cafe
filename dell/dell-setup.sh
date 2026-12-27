@@ -6,7 +6,7 @@ DATA="$HOME/.local/share/buddy"; HERE="$(cd "$(dirname "$0")" && pwd)"; LOG="$HO
 BASE=https://raw.githubusercontent.com/TeslaLiveOn/brass-walnut-cafe/main/dell
 MODEL=qwen3.5:2b-q4_K_M
 say() { printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
-step() { local n=$1; shift; say "$n"; if "$@" >>"$LOG" 2>&1; then echo "   done"; else echo "   PROBLEM (details in boole-setup.log)"; FAILED+=("$n"); fi; }
+step() { local n=$1; shift; say "$n"; if "$@" >>"$LOG" 2>&1; then echo "   done"; else echo "   PROBLEM (details in boole-setup.log)"; FAILED+=("$n"); tail -n 6 "$LOG" | cut -c1-200 | sed 's/^/      /'; fi; }
 [ "$(id -u)" -ne 0 ] || { echo "Run this without sudo."; exit 1; }
 if grep -q 'boot=live' /proc/cmdline; then echo "You are running from the USB stick. Install Debian on the Dell first, then run this."; exit 1; fi
 curl -fsI --max-time 20 https://github.com >/dev/null 2>&1 || wget -q --spider --timeout=20 https://github.com || { echo "The Dell is not on the internet yet. Connect to Wi-Fi first."; exit 1; }
@@ -40,14 +40,22 @@ mouth() {
     "$DATA/venv/bin/pip" install -q piper-tts && mkdir -p "$DATA/voices" && "$DATA/venv/bin/python" -m piper.download_voices en_US-lessac-medium --data-dir "$DATA/voices"
 }
 engine() {
-    command -v ollama >/dev/null || curl -fsSL https://ollama.com/install.sh | sh || return 1
+    # If an earlier try was cut off, the program can be there without its background service, so check for both.
+    if ! command -v ollama >/dev/null || ! systemctl cat ollama.service 2>/dev/null | grep -q '^ExecStart='; then
+        curl -fsSL --retry 5 https://ollama.com/install.sh -o "$DATA/ollama-install.sh" && sh "$DATA/ollama-install.sh" || return 1
+    fi
     sudo mkdir -p /etc/systemd/system/ollama.service.d
     printf '[Service]\nEnvironment="OLLAMA_MAX_LOADED_MODELS=1"\nEnvironment="OLLAMA_NUM_PARALLEL=1"\nEnvironment="OLLAMA_FLASH_ATTENTION=1"\nEnvironment="OLLAMA_KV_CACHE_TYPE=q8_0"\n' | sudo tee /etc/systemd/system/ollama.service.d/dell.conf
     sudo systemctl daemon-reload && sudo systemctl enable ollama && sudo systemctl restart ollama
-    for _ in $(seq 30); do curl -fs http://127.0.0.1:11434/api/version && return 0; sleep 1; done; return 1
+    for _ in $(seq 30); do curl -fs http://127.0.0.1:11434/api/version && return 0; sleep 1; done
+    sudo journalctl -u ollama -n 6 --no-pager -o cat; return 1
 }
 coding() {
-    "$DATA/venv/bin/pip" install -q aider-install && "$DATA/venv/bin/aider-install" || return 1
+    "$DATA/venv/bin/pip" install -q aider-install || return 1
+    # Slow Wi-Fi: wait longer, and pick up again if the download drops.
+    export UV_HTTP_TIMEOUT=600 UV_CONCURRENT_DOWNLOADS=2
+    for _ in 1 2 3; do "$DATA/venv/bin/aider-install"; [ -x "$HOME/.local/bin/aider" ] && break; sleep 5; done
+    [ -x "$HOME/.local/bin/aider" ] || return 1
     cat > "$HOME/.local/bin/code-boole" <<'X'
 #!/bin/bash
 # AI coding in the terminal. Use:  code-boole myproject
